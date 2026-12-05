@@ -1,83 +1,63 @@
-# Vérification de signatures manuscrites (Thème 5, groupe G5)
+# Vérification de signatures manuscrites hors ligne sur CEDAR (Thème 5 — Groupe G5)
 
-À partir de quelques signatures de référence d'une personne, le système décide si une
-nouvelle signature est authentique ou imitée.
+À partir de $K$ signatures authentiques de référence d'un signataire ($K=5$ par défaut, comparé à $K=3$ et $K=10$), le système décide si une signature soumise est **authentique** ou une **imitation**.
 
 ## Installation
 
-Environnement existant : `C:\dev\envs\ml`. Dans PowerShell, depuis ce dossier :
+```powershell
+pip install -r requirements.txt
+```
 
-    C:\dev\envs\ml\Scripts\Activate.ps1
+## Données (Détection Souple de CEDAR & Mode `--mock`)
 
-Sur une autre machine : `pip install -r requirements.txt`.
+- **Avec CEDAR (2 640 images : 55 signataires × 24 authentiques + 24 imitations) :**
+  Extraire l'archive publique CEDAR dans `data/raw/CEDAR/` (ou `data/CEDAR/`, `data/signatures/`). Le chargeur détecte automatiquement les sous-dossiers (`full_org/`, `full_forg/`, `originals/`, `forgeries/`) et les conventions de nommage courantes (`original_1_1.png`, `forgeries_1_1.png`, `org_01_01.png`, `forg_1_1.tif`, etc.).
+- **Sans CEDAR (validation immédiate de bout en bout) :**
+  Utiliser l'option `--mock` qui génère de façon déterministe 55 signataires synthétiques afin d'exécuter et contrôler l'intégralité des **Lots 1 à 5** et les 5 plis de 11 signataires. *(Les chiffres obtenus en `--mock` n'ont aucune valeur scientifique et ne doivent pas figurer au rapport).*
 
-## Données
+## Exécution Reproductible (Pipeline Complet Lots 1 à 5)
 
-Placer le jeu public CEDAR dans `data/raw/CEDAR/`. L'arborescence est libre, seuls les
-noms comptent : `original_<signataire>_<numéro>.png` et `forgeries_<signataire>_<numéro>.png`.
-Aucune signature réelle ne doit être collectée.
+```powershell
+# 1. Tester immédiatement tout le pipeline (Lots 1 à 5 + sanity checks) en mode factice rapide :
+python run_pipeline.py --mock
 
-## Utilisation
+# 2. Exécuter la campagne scientifique complète sur CEDAR (détection automatique) :
+python run_pipeline.py
 
-    python main.py donnees
-    python main.py evaluer --modele svm
-    python main.py comparer
-    python main.py entrainer --modele svm
-    python main.py verifier --systeme outputs/modeles/CEDAR_svm.joblib --references a.png b.png c.png --requete q.png
-    python main.py apercu chemin/image.png
+# 3. Spécifier explicitement l'emplacement de CEDAR ou alléger les tirages :
+python run_pipeline.py --data chemin/vers/CEDAR
+```
 
-Sans CEDAR, pour essayer le code (résultats sans valeur scientifique) :
+Commandes unitaires complémentaires (`main.py`) :
+```powershell
+python main.py donnees --mock
+python main.py evaluer --mock --modele svm --references 5
+python main.py comparer --mock --modeles distance logistique svm --references 3 5 10
+python main.py verifier --systeme outputs/CEDAR_mock/modele_final/verificateur_svm_5ref.joblib --references a.png b.png c.png --requete q.png --figure verdict.png
+```
 
-    python main.py synthetique
-    python main.py evaluer --data data/synthetique --modele svm
+Tests unitaires, anti-fuite et contrats inter-lots :
+```powershell
+python -m unittest discover -s tests -t . -v
+```
 
-Réseau siamois (optionnel) :
-`python main.py evaluer --modele siamois --epoques 5 --plis-internes 2`
+## Architecture Découpée en 5 Lots & Relecture Croisée
 
-Sans carte graphique il est lent : environ 7 minutes sur le petit jeu synthétique avec
-2 époques. Sur CEDAR, prévoir plusieurs heures.
+Les schémas d'échange explicites entre lots sont documentés dans [docs/contrats_lots.md](docs/contrats_lots.md).
 
-Pas à pas : ouvrir `notebooks/01_exploration.ipynb` avec le noyau de `C:\dev\envs\ml`.
+| Lot | Modules | Rôle | Livrables générés dans `outputs/<campagne>/` |
+|---|---|---|---|
+| **Lot 1 — Prétraitement** | `verifsig/lot1_pretraitement.py`, `pretraitement.py`, `donnees.py` | Gris, médian $3\times3$, Otsu, nettoyage $<20\text{ px}$, recadrage, normalisation $150\times220$, audit biais de fond | `lot1_pretraitement/bilan_donnees.json`, `audit_biais_fond.json`, `controle_biais_fond.png`, `etapes_*.png` |
+| **Lot 2 — Caractéristiques** | `verifsig/lot2_caracteristiques.py`, `caracteristiques.py` | Forme géométrique (15), profils (40), squelette (4), HOG (3456), LBP (80) + cache disque SHA-1 | `lot2_caracteristiques/familles_caracteristiques.csv`, `contrat_lot2.json`, `illustration_descripteurs_*.png` |
+| **Lot 3 — Décision** | `verifsig/lot3_decision.py`, `modeles.py` | Dissimilarités relatives intra-signataire, baseline `distance`, `logistique`, `svm` (RBF) | `lot3_decision/contrat_lot3.json`, `poids_logistique_pli1.csv` |
+| **Lot 4 — Évaluation** | `verifsig/lot4_evaluation.py`, `protocole.py`, `evaluation.py` | Validation croisée 5 plis (11 test / 44 train), seuil calibré sur train, FAR, FRR, EER, ROC+AUC, $K \in \{3,5,10\}$, ablations | `lot4_evaluation/comparaison_modeles_k.csv`, `ablation_familles.csv`, `roc_comparaison_*ref.png`, `effet_k_references.png` |
+| **Lot 5 — Analyse d'erreurs** | `verifsig/lot5_analyse.py`, `analyse.py`, `figures.py` | Signataires difficiles, corrélations de Spearman, planches fausses acceptations / faux rejets | `lot5_analyse_erreurs/erreurs_par_signataire.csv`, `statistiques_erreurs.json`, `fausses_acceptations.png`, `faux_rejets.png` |
+| **Contrôle croisé** | `verifsig/contrats.py` | Vérification automatique des contrats d'échange et règles anti-fuite entre les 5 lots | `sanity_checks_inter_lots.json`, `sanity_checks_inter_lots.md` |
 
-Documents : [méthodologie](docs/methodologie.md), [plan du rapport](docs/plan_rapport.md).
+## Règles Protocolaires Non Négociables
 
-Tests : `python -m unittest discover -s tests -t .`
-
-## Architecture
-
-| Fichier | Rôle |
-|---|---|
-| `main.py` | commandes |
-| `verifsig/config.py` | paramètres |
-| `verifsig/donnees.py` | lecture de CEDAR |
-| `verifsig/pretraitement.py` | filtre médian, Otsu, nettoyage, recadrage, normalisation |
-| `verifsig/caracteristiques.py` | géométrie, profils, squelette, HOG, LBP |
-| `verifsig/protocole.py` | plis par signataire, tirage des références |
-| `verifsig/modeles.py` | distance, régression logistique, SVM |
-| `verifsig/siamois.py` | réseau siamois (PyTorch) |
-| `verifsig/evaluation.py` | FAR, FRR, EER, ROC, validation croisée |
-| `verifsig/analyse.py` | analyse des erreurs |
-| `verifsig/figures.py` | figures |
-| `verifsig/systeme.py` | système final |
-| `verifsig/synthetique.py` | données de test |
-
-## Protocole
-
-- 5 plis séparés par signataire : chacun est testé une fois, par un modèle qui ne l'a pas vu.
-- Seuil choisi par validation croisée interne sur les seuls signataires d'entraînement.
-- 5 références par défaut, 3 tirages ; une référence n'est jamais testée.
-- L'entraînement inclut des signatures d'autres personnes (logistique et SVM).
-- La ROC et l'EER regroupés utilisent les scores recentrés sur le seuil de chaque pli.
-
-## Résultats
-
-Dans `outputs/<jeu>/...` : `mesures.json`, `roc.png`, `far_frr.png`, `distributions.png`,
-`erreurs_par_signataire.csv`, `fausses_acceptations.png`, `faux_rejets.png`.
-
-## Répartition proposée (5 étudiants)
-
-1. Données et prétraitement
-2. Caractéristiques
-3. Modèles de décision
-4. Évaluation, ROC et EER
-5. Analyse des erreurs, démonstration et rapport
+1. **Séparation stricte en 5 plis de 11 signataires :** 44 signataires à l'entraînement, 11 au test ; chaque signataire est testé une seule fois.
+2. **Références jamais testées :** les $K$ signatures authentiques de référence (tirées avec graine fixe) sont exclues des requêtes évaluées.
+3. **Seuil calibré exclusivement sur l'entraînement :** estimé par validation croisée interne (4 sous-plis) sur les 44 signataires d'entraînement uniquement.
+4. **Sobriété et reproductibilité :** graine fixe (`42`), cache disque automatique (`data/processed/`), pas de réseau siamois dans le cœur du pipeline (réservé aux perspectives), données et caches exclus par `.gitignore`.
+5. **Vigilance sur scores quasi parfaits :** tout `EER < 1 %` déclenche une alerte explicite invitant à contrôler l'absence de fuite, les références et le biais de fond.
