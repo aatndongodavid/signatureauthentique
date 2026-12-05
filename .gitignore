@@ -1,6 +1,30 @@
 __pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
 .venv/
+venv/
+env/
+
+# Données CEDAR, archives et données synthétiques/mock (ne jamais versionner)
 data/raw/
+data/CEDAR/
+data/signatures/
 data/processed/
 data/synthetique/
+data/mock/
+*.rar
+*.zip
+*.tar.gz
+*.7z
 
+# Caches lourds et résultats générés
+outputs/
+*.joblib
+*.npz
+
+# LaTeX
+rapport/*.aux
+rapport/*.log
+rapport/*.out
+rapport/*.toc
