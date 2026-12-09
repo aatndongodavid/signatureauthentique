@@ -61,3 +61,41 @@ Les schémas d'échange explicites entre lots sont documentés dans [docs/contra
 3. **Seuil calibré exclusivement sur l'entraînement :** estimé par validation croisée interne (4 sous-plis) sur les 44 signataires d'entraînement uniquement.
 4. **Sobriété et reproductibilité :** graine fixe (`42`), cache disque automatique (`data/processed/`), pas de réseau siamois dans le cœur du pipeline (réservé aux perspectives), données et caches exclus par `.gitignore`.
 5. **Vigilance sur scores quasi parfaits :** tout `EER < 1 %` déclenche une alerte explicite invitant à contrôler l'absence de fuite, les références et le biais de fond.
+
+## Interface de test (SignGuard)
+
+Interface web qui compare une signature à vérifier avec 3 à 5 signatures de référence, avec les trois modèles (distance, régression logistique, SVM) entraînés sur CEDAR.
+
+### Lancement
+
+À la racine du projet :
+
+```powershell
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
+```
+
+L'interface s'ouvre sur http://localhost:8501. Pour l'arrêter, faire Ctrl+C dans le terminal.
+
+### Fichiers utilisés
+
+- `app.py` : l'interface.
+- `.streamlit/config.toml` : le thème (fond blanc, rose et violet).
+- `outputs/modeles/` : `CEDAR_distance.joblib`, `CEDAR_logistique.joblib`, `CEDAR_svm.joblib`.
+- `diapos/` : les diapositives de la présentation, en PNG.
+
+### Utilisation
+
+1. Onglet « Tester une signature » : choisir le modèle.
+2. Déposer 3 à 5 signatures de référence authentiques (5 recommandées).
+3. Déposer la signature à vérifier, puis cliquer sur « Soumettre ».
+
+### Si les modèles sont absents
+
+Les fichiers `.joblib` sont ajoutés de force au dépôt, car `outputs/` est dans `.gitignore`. Pour les régénérer sur CEDAR :
+
+```powershell
+python main.py entrainer --data "CHEMIN_CEDAR" --modele distance --sortie outputs\modeles\CEDAR_distance.joblib
+python main.py entrainer --data "CHEMIN_CEDAR" --modele logistique --sortie outputs\modeles\CEDAR_logistique.joblib
+python main.py entrainer --data "CHEMIN_CEDAR" --modele svm --sortie outputs\modeles\CEDAR_svm.joblib
+```
